@@ -14,6 +14,9 @@ struct mScriptConsole {
 };
 
 static struct mScriptTextBuffer* _mScriptConsoleCreateBuffer(struct mScriptConsole* lib, const char* name) {
+	if (!lib->textBufferFactory) {
+		return NULL;
+	}
 	struct mScriptTextBuffer* buffer = lib->textBufferFactory(lib->textBufferContext);
 	buffer->init(buffer, name);
 	return buffer;
