@@ -48,8 +48,12 @@ static const struct _mScriptSocketErrorMapping {
 	{ WSAEINVAL,             mSCRIPT_SOCKERR_UNSUPPORTED },
 	{ WSAESOCKTNOSUPPORT,    mSCRIPT_SOCKERR_UNSUPPORTED },
 #else
+#ifdef EAI_AGAIN
 	{ EAI_AGAIN,             mSCRIPT_SOCKERR_AGAIN },
+#endif
+#ifdef EAI_FAIL
 	{ EAI_FAIL,              mSCRIPT_SOCKERR_FAILED },
+#endif
 #ifdef EAI_NODATA
 	{ EAI_NODATA,            mSCRIPT_SOCKERR_NO_DATA },
 #endif

@@ -956,6 +956,9 @@ endif()
 
 if(ENABLE_SCRIPTING)
 	list(APPEND SRC ${CORE_SCRIPT_SRC})
+	if(MINIMAL_CORE AND DEFINED 3DS)
+		list(APPEND SRC ${SCRIPT_SRC})
+	endif()
 endif()
 
 if(NOT SKIP_LIBRARY)
