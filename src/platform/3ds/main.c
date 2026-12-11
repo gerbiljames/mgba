@@ -4,8 +4,15 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/serialize.h>
+#ifdef ENABLE_SCRIPTING
+#include <mgba/core/scripting.h>
+#include <mgba/script.h>
+#include <mgba-util/socket.h>
+#include <sys/stat.h>
+#endif
 #ifdef M_CORE_GBA
 #include <mgba/gba/interface.h>
 #include <mgba/internal/gba/gba.h>
@@ -109,6 +116,11 @@ static bool sgbCrop = false;
 
 static bool core2;
 
+#ifdef ENABLE_SCRIPTING
+static struct mScriptContext scriptContext;
+static bool scriptActive = false;
+#endif
+
 static bool _initGpu(void) {
 	if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
 		return false;
@@ -184,6 +196,9 @@ static void _cleanup(void) {
 	ndspExit();
 	ptmuExit();
 	mcuHwcExit();
+#ifdef ENABLE_SCRIPTING
+	SocketSubsystemDeinit();
+#endif
 }
 
 static void _map3DSKey(struct mInputMap* map, int ctrKey, int key) {
@@ -317,7 +332,7 @@ static void _setup(struct mGUIRunner* runner) {
 	runner->core->setAudioBufferSize(runner->core, AUDIO_SAMPLES);
 }
 
-static void _gameLoaded(struct mGUIRunner* runner) {
+static void _gameResumed(struct mGUIRunner* runner) {
 	switch (runner->core->platform(runner->core)) {
 #ifdef M_CORE_GBA
 		// TODO: Move these to callbacks
@@ -401,7 +416,7 @@ static void _gameLoaded(struct mGUIRunner* runner) {
 	}
 }
 
-static void _gameUnloaded(struct mGUIRunner* runner) {
+static void _gamePaused(struct mGUIRunner* runner) {
 	osSetSpeedupEnable(false);
 	frameLimiter = true;
 
@@ -427,6 +442,53 @@ static void _gameUnloaded(struct mGUIRunner* runner) {
 	default:
 		break;
 	}
+}
+
+#ifdef ENABLE_SCRIPTING
+static void _scriptStart(struct mGUIRunner* runner) {
+	char path[PATH_MAX];
+	mCoreConfigDirectory(path, sizeof(path));
+	strncat(path, "/scripts/autoload.lua", sizeof(path) - strlen(path) - 1);
+	struct stat st;
+	if (stat(path, &st) != 0) {
+		return;
+	}
+
+	mScriptContextInit(&scriptContext);
+	mScriptContextAttachStdlib(&scriptContext);
+	mScriptContextAttachLogger(&scriptContext, NULL);
+	mScriptContextAttachSocket(&scriptContext);
+	mScriptContextRegisterEngines(&scriptContext);
+	mScriptContextAttachCore(&scriptContext, runner->core);
+	scriptActive = true;
+
+	if (!mScriptContextLoadFile(&scriptContext, path)) {
+		mLOG(GUI_3DS, ERROR, "Failed to load script \"%s\"", path);
+	}
+}
+
+static void _scriptStop(void) {
+	if (!scriptActive) {
+		return;
+	}
+	mScriptContextDetachCore(&scriptContext);
+	mScriptContextDeinit(&scriptContext);
+	scriptActive = false;
+}
+#endif
+
+static void _gameLoaded(struct mGUIRunner* runner) {
+#ifdef ENABLE_SCRIPTING
+	_scriptStart(runner);
+#endif
+	_gameResumed(runner);
+}
+
+static void _gameUnloaded(struct mGUIRunner* runner) {
+	_gamePaused(runner);
+#ifdef ENABLE_SCRIPTING
+	_scriptStop();
+#endif
 }
 
 static u32 _setupTex(int out, bool faded) {
@@ -857,6 +919,9 @@ int main(int argc, char* argv[]) {
 	ptmuInit();
 	mcuHwcInit();
 	camInit();
+#ifdef ENABLE_SCRIPTING
+	SocketSubsystemInit();
+#endif
 
 	hasSound = NO_SOUND;
 	if (!ndspInit()) {
@@ -1051,8 +1116,8 @@ int main(int argc, char* argv[]) {
 		.prepareForFrame = _prepareForFrame,
 		.drawFrame = _drawFrame,
 		.drawScreenshot = _drawScreenshot,
-		.paused = _gameUnloaded,
-		.unpaused = _gameLoaded,
+		.paused = _gamePaused,
+		.unpaused = _gameResumed,
 		.incrementScreenMode = _incrementScreenMode,
 		.setFrameLimiter = _setFrameLimiter,
 		.pollGameInput = _pollGameInput,
