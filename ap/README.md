@@ -20,6 +20,9 @@ the emulation thread, between frames. That keeps the client's work from slowing 
 Download `mgba-ap.3dsx` from the [latest release](https://github.com/gerbiljames/mgba/releases/latest), or build it
 yourself as below.
 
+Releases are numbered `<mGBA version>-ap.<n>`, such as `0.11.0-ap.1`: the mGBA version the build is based on, then a
+count of releases on that version.
+
 ### Building
 
 The build uses devkitPro's Docker image, so nothing else needs installing. Run this from the root of this repository:
@@ -134,5 +137,5 @@ seconds. The client sends requests far more often than that, so this only happen
 |---|---|
 | `src/feature/bhc-server.c`, `include/mgba/feature/bhc-server.h` | The BizHawk Client server. |
 | `CMakeLists.txt` | Builds the server whenever json-c is available, and turns scripting off for the 3DS. |
-| `.github/workflows/3ds.yml` | Builds `mgba-ap.3dsx` on every push to this branch, and publishes a release for each `ap-v*` tag. |
+| `.github/workflows/3ds.yml` | Builds `mgba-ap.3dsx` on every push to this branch, and publishes a release for each `<mGBA version>-ap.<n>` tag. |
 | `src/platform/3ds/main.c` | Starts networking and runs the server while a game is loaded. Separates pausing from loading and unloading a game, so opening the menu does not restart the server. |

@@ -3,8 +3,12 @@ name: 3DS
 on:
   push:
     branches: [3ds-bizhawk-client]
-    tags: ['ap-v*']
+    tags: ['*-ap.*']
   workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
@@ -12,6 +16,19 @@ jobs:
     container: devkitpro/devkitarm:latest
     steps:
       - uses: actions/checkout@v7
+      - name: Version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          MGBA_VERSION=$(sed -n 's/^set(LIB_VERSION_\(MAJOR\|MINOR\|PATCH\) \([0-9]*\))$/\2/p' version.cmake | paste -sd.)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            case "$GITHUB_REF_NAME" in
+              "$MGBA_VERSION"-ap.[1-9]*) ;;
+              *) echo "::error::Tag $GITHUB_REF_NAME does not match mGBA $MGBA_VERSION from version.cmake"; exit 1 ;;
+            esac
+            echo "AP_VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else
+            echo "AP_VERSION=$MGBA_VERSION-ap-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
       - name: Build
         run: |
           export PATH=$PATH:/opt/devkitpro/tools/bin
@@ -19,9 +36,10 @@ jobs:
           cd build-3ds
           cmake -DCMAKE_TOOLCHAIN_FILE=$GITHUB_WORKSPACE/src/platform/3ds/CMakeToolchain.txt -DCMAKE_BUILD_TYPE=Release ..
           grep -q ENABLE_BHC_SERVER CMakeFiles/mgba.dir/flags.make
+          if [ "$GITHUB_REF_TYPE" = tag ]; then grep -q "\"$GITHUB_REF_NAME\"" version.c; fi
           make -j$(nproc) mgba.elf
           cd 3ds
-          smdhtool --create "mGBA AP" "mGBA with Archipelago connector" "endrift" $GITHUB_WORKSPACE/res/mgba-48.png mgba-ap.smdh
+          smdhtool --create "mGBA AP $AP_VERSION" "mGBA with Archipelago connector" "endrift" $GITHUB_WORKSPACE/res/mgba-48.png mgba-ap.smdh
           3dsxtool mgba.elf mgba-ap.3dsx --smdh=mgba-ap.smdh
       - uses: actions/upload-artifact@v7
         with:
@@ -29,7 +47,7 @@ jobs:
           path: build-3ds/3ds/mgba-ap.3dsx
 
   release:
-    if: startsWith(github.ref, 'refs/tags/ap-v')
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -42,8 +60,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" mgba-ap.3dsx -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file - <<'EOF'
-          mGBA for the 3DS with a built-in Archipelago BizHawk Client server. Setup instructions are in [ap/README.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/ap/README.md).
+          MGBA_VERSION=${GITHUB_REF_NAME%-ap.*}
+          BASE=$(gh api "repos/mgba-emu/mgba/compare/master...${GITHUB_REPOSITORY_OWNER}:${GITHUB_REPOSITORY#*/}:$GITHUB_SHA" --jq .merge_base_commit.sha)
+          UNRELEASED=
+          if ! gh api "repos/mgba-emu/mgba/git/ref/tags/$MGBA_VERSION" > /dev/null 2>&1; then
+            UNRELEASED=" mGBA $MGBA_VERSION has not been released yet, so this is built from mGBA's development code."
+          fi
+          gh release create "$GITHUB_REF_NAME" mgba-ap.3dsx -R "$GITHUB_REPOSITORY" --title "mGBA AP $GITHUB_REF_NAME" --notes-file - <<EOF
+          mGBA for the 3DS with a built-in Archipelago BizHawk Client server. Setup instructions are in [ap/README.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/ap/README.md).
+
+          Based on upstream mGBA at [${BASE::9}](https://github.com/mgba-emu/mgba/commit/$BASE).$UNRELEASED
 
           mGBA is licensed under the MPL 2.0. This build statically links json-c (MIT).
           EOF
