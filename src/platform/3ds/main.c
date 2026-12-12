@@ -7,6 +7,9 @@
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/serialize.h>
+#ifdef ENABLE_BHC_SERVER
+#include <mgba/feature/bhc-server.h>
+#endif
 #ifdef ENABLE_SCRIPTING
 #include <mgba/core/scripting.h>
 #include <mgba/script.h>
@@ -119,6 +122,9 @@ static bool core2;
 #ifdef ENABLE_SCRIPTING
 static struct mScriptContext scriptContext;
 static bool scriptActive = false;
+#endif
+#ifdef ENABLE_BHC_SERVER
+static struct mBHCServer* bhcServer = NULL;
 #endif
 
 static bool _initGpu(void) {
@@ -478,6 +484,9 @@ static void _scriptStop(void) {
 #endif
 
 static void _gameLoaded(struct mGUIRunner* runner) {
+#ifdef ENABLE_BHC_SERVER
+	bhcServer = mBHCServerCreate(runner->core);
+#endif
 #ifdef ENABLE_SCRIPTING
 	_scriptStart(runner);
 #endif
@@ -488,6 +497,10 @@ static void _gameUnloaded(struct mGUIRunner* runner) {
 	_gamePaused(runner);
 #ifdef ENABLE_SCRIPTING
 	_scriptStop();
+#endif
+#ifdef ENABLE_BHC_SERVER
+	mBHCServerDestroy(bhcServer);
+	bhcServer = NULL;
 #endif
 }
 
