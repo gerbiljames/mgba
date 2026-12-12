@@ -30,7 +30,8 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src/build-3ds devkitpro/
   3dsxtool mgba.elf mgba-ap.3dsx --smdh=mgba-ap.smdh'
 ```
 
-CMake should print `Scripting support: ON`, because the server is only built with scripting support. The build output is `build-3ds/3ds/mgba-ap.3dsx`.
+CMake should print `BizHawk Client server: ON`. The server needs json-c, which the devkitPro image includes. The build
+output is `build-3ds/3ds/mgba-ap.3dsx`.
 
 `make mgba.3dsx` does not work without `bannertool`, which devkitPro does not ship. That is why the commands above
 make the icon file with `smdhtool` and package the app by hand.
@@ -127,5 +128,5 @@ seconds. The client sends requests far more often than that, so this only happen
 | File | Change |
 |---|---|
 | `src/feature/bhc-server.c`, `include/mgba/feature/bhc-server.h` | The BizHawk Client server. |
-| `CMakeLists.txt` | Builds the server when scripting and json-c are available. |
+| `CMakeLists.txt` | Builds the server whenever json-c is available, and turns scripting off for the 3DS. |
 | `src/platform/3ds/main.c` | Starts networking and runs the server while a game is loaded. Separates pausing from loading and unloading a game, so opening the menu does not restart the server. |
