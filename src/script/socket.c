@@ -48,12 +48,8 @@ static const struct _mScriptSocketErrorMapping {
 	{ WSAEINVAL,             mSCRIPT_SOCKERR_UNSUPPORTED },
 	{ WSAESOCKTNOSUPPORT,    mSCRIPT_SOCKERR_UNSUPPORTED },
 #else
-#ifdef EAI_AGAIN
 	{ EAI_AGAIN,             mSCRIPT_SOCKERR_AGAIN },
-#endif
-#ifdef EAI_FAIL
 	{ EAI_FAIL,              mSCRIPT_SOCKERR_FAILED },
-#endif
 #ifdef EAI_NODATA
 	{ EAI_NODATA,            mSCRIPT_SOCKERR_NO_DATA },
 #endif
@@ -176,12 +172,9 @@ struct mScriptValue* _mScriptSocketRecv(struct mScriptSocket* ssock, uint32_t ma
 	struct mScriptValue* value = mScriptStringCreateEmpty(maxBytes);
 	struct mScriptString* data = value->value.string;
 	ssize_t bytes = SocketRecv(ssock->socket, data->buffer, maxBytes);
-	if (bytes < 0) {
+	if (bytes <= 0) {
 		data->size = 0;
 		_mScriptSocketSetError(ssock, SocketError());
-	} else if (bytes == 0) {
-		data->size = 0;
-		ssock->error = mSCRIPT_SOCKERR_OK;
 	} else {
 		data->size = bytes;
 		ssock->error = mSCRIPT_SOCKERR_OK;

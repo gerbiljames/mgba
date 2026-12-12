@@ -4,17 +4,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/serialize.h>
 #ifdef ENABLE_BHC_SERVER
 #include <mgba/feature/bhc-server.h>
-#endif
-#ifdef ENABLE_SCRIPTING
-#include <mgba/core/scripting.h>
-#include <mgba/script.h>
 #include <mgba-util/socket.h>
-#include <sys/stat.h>
 #endif
 #ifdef M_CORE_GBA
 #include <mgba/gba/interface.h>
@@ -119,10 +113,6 @@ static bool sgbCrop = false;
 
 static bool core2;
 
-#ifdef ENABLE_SCRIPTING
-static struct mScriptContext scriptContext;
-static bool scriptActive = false;
-#endif
 #ifdef ENABLE_BHC_SERVER
 static struct mBHCServer* bhcServer = NULL;
 #endif
@@ -202,7 +192,7 @@ static void _cleanup(void) {
 	ndspExit();
 	ptmuExit();
 	mcuHwcExit();
-#ifdef ENABLE_SCRIPTING
+#ifdef ENABLE_BHC_SERVER
 	SocketSubsystemDeinit();
 #endif
 }
@@ -450,54 +440,15 @@ static void _gamePaused(struct mGUIRunner* runner) {
 	}
 }
 
-#ifdef ENABLE_SCRIPTING
-static void _scriptStart(struct mGUIRunner* runner) {
-	char path[PATH_MAX];
-	mCoreConfigDirectory(path, sizeof(path));
-	strncat(path, "/scripts/autoload.lua", sizeof(path) - strlen(path) - 1);
-	struct stat st;
-	if (stat(path, &st) != 0) {
-		return;
-	}
-
-	mScriptContextInit(&scriptContext);
-	mScriptContextAttachStdlib(&scriptContext);
-	mScriptContextAttachLogger(&scriptContext, NULL);
-	mScriptContextAttachSocket(&scriptContext);
-	mScriptContextRegisterEngines(&scriptContext);
-	mScriptContextAttachCore(&scriptContext, runner->core);
-	scriptActive = true;
-
-	if (!mScriptContextLoadFile(&scriptContext, path)) {
-		mLOG(GUI_3DS, ERROR, "Failed to load script \"%s\"", path);
-	}
-}
-
-static void _scriptStop(void) {
-	if (!scriptActive) {
-		return;
-	}
-	mScriptContextDetachCore(&scriptContext);
-	mScriptContextDeinit(&scriptContext);
-	scriptActive = false;
-}
-#endif
-
 static void _gameLoaded(struct mGUIRunner* runner) {
 #ifdef ENABLE_BHC_SERVER
 	bhcServer = mBHCServerCreate(runner->core);
-#endif
-#ifdef ENABLE_SCRIPTING
-	_scriptStart(runner);
 #endif
 	_gameResumed(runner);
 }
 
 static void _gameUnloaded(struct mGUIRunner* runner) {
 	_gamePaused(runner);
-#ifdef ENABLE_SCRIPTING
-	_scriptStop();
-#endif
 #ifdef ENABLE_BHC_SERVER
 	mBHCServerDestroy(bhcServer);
 	bhcServer = NULL;
@@ -932,7 +883,7 @@ int main(int argc, char* argv[]) {
 	ptmuInit();
 	mcuHwcInit();
 	camInit();
-#ifdef ENABLE_SCRIPTING
+#ifdef ENABLE_BHC_SERVER
 	SocketSubsystemInit();
 #endif
 
