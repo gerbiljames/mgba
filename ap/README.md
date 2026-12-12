@@ -1,11 +1,16 @@
 # mGBA 3DS + Archipelago BizHawk Client
 
-This is a build of mGBA for the 3DS that can run Lua scripts. It comes with a connector script that lets Archipelago's
-BizHawk Client talk to the emulator over Wi-Fi. The Archipelago client runs on a PC on the same network as the 3DS,
-and the game runs on the 3DS.
+This is a build of mGBA for the 3DS with a built-in server for Archipelago's BizHawk Client. The Archipelago client
+runs on a PC on the same network as the 3DS, and the game runs on the 3DS.
 
 It works with any BizHawk Client game that runs on GB, GBC or GBA, such as Pokemon Emerald, Pokemon Red/Blue and
 Pokemon Crystal.
+
+The server is written in C. Networking and JSON run on a separate thread, and only the memory reads and writes run on
+the emulation thread, between frames. That keeps the client's work from slowing the game down.
+
+This folder also has a Lua version of the connector (`autoload.lua`) for desktop mGBA. See
+[Lua connector](#lua-connector) below.
 
 ## Requirements
 
@@ -28,7 +33,7 @@ docker run --rm -u $(id -u):$(id -g) -v "$PWD":/src -w /src/build-3ds devkitpro/
   3dsxtool mgba.elf mgba-ap.3dsx --smdh=mgba-ap.smdh'
 ```
 
-CMake should print `Scripting support: ON` and `Lua: 5.1.5`. The build output is `build-3ds/3ds/mgba-ap.3dsx`.
+CMake should print `Scripting support: ON`. The build output is `build-3ds/3ds/mgba-ap.3dsx`.
 
 `make mgba.3dsx` does not work without `bannertool`, which devkitPro does not ship. That is why the commands above
 make the icon file with `smdhtool` and package the app by hand.
@@ -37,17 +42,15 @@ make the icon file with `smdhtool` and package the app by hand.
 
 ```
 sdmc:/3ds/mgba-ap.3dsx            build-3ds/3ds/mgba-ap.3dsx
-sdmc:/mgba/scripts/autoload.lua   ap/autoload.lua from this repository
-sdmc:/mgba/scripts/json.lua       data/lua/json.lua from your Archipelago install
-sdmc:/mgba/scripts/base64.lua     data/lua/base64.lua from your Archipelago install
 sdmc:/<anywhere>/<game>.gba/.gbc  your patched ROM
 ```
 
-- The FAT file system ignores case, so an existing `mGBA` folder works for `mgba`.
-- This build can sit alongside a normal `mgba.3dsx`. Only this build loads scripts, and the two share their
-  settings.
+- This build can sit alongside a normal `mgba.3dsx`, and the two share their settings.
 - To make a patched ROM, open your `.apemerald`, `.apcrystal` or other patch file with the Archipelago Launcher as you
   normally would. The patched ROM is written next to the patch file.
+- **If you used the Lua connector on the 3DS before,** delete `sdmc:/mgba/scripts/autoload.lua`. Otherwise it keeps
+  running alongside the built-in server, using CPU time for nothing. The `mgba` folder may be named `mGBA` on your
+  card; the FAT file system ignores case.
 
 ## 3. Find the 3DS's IP address
 
@@ -94,51 +97,55 @@ The client finds the game within a few seconds. Once it says it's connected, pla
 1. Check that the forward is running (Linux/macOS) or that the rule exists (`netsh interface portproxy show all` on
    Windows).
 2. Check that the IP address is still correct.
-3. Check that `autoload.lua`, `json.lua` and `base64.lua` are all in `sdmc:/mgba/scripts/`.
 
-To see what the script is doing, turn on mGBA's log file. Add this to `sdmc:/mgba/config.ini`:
+To see what the server is doing, turn on mGBA's log file. Add this to `sdmc:/mgba/config.ini`:
 
 ```ini
 [ports.3ds]
 logLevel=14
 ```
 
-After a session, `sdmc:/mgba/log` should show the script's messages, such as `Waiting for client on port 43055...`,
-`Connected` and the reason for any disconnect. 14 logs errors, warnings and info. Set it back to 0 when you are done.
+After a session, `sdmc:/mgba/log` should show lines starting with `BizHawk Client:`, such as
+`Waiting for client on port 43055`, `Client connected` and the reason for any disconnect. 14 logs errors, warnings and
+info. Set it back to 0 when you are done.
 
 ### The client keeps disconnecting
 
 The connection drops whenever the 3DS stops running the game:
 
-- **Pause menu:** while it is open, the script cannot answer the client. Close it and the client reconnects.
+- **Pause menu:** while it is open, the server cannot run the client's requests. Close it and the client reconnects.
 - **Closing the lid:** this turns off Wi-Fi. Open the lid and the client reconnects.
+
+The server also drops the client after 5 seconds without a request, and stops waiting for a locked client after 5
+seconds. The client sends requests far more often than that, so this only happens when the connection is lost.
 
 ## Limitations
 
-- **One game per 3DS.** Only one game at a time can be connected through this connector.
+- **One game per 3DS.** Only one game at a time can be connected.
 - **Messages:** messages sent to the game's display, such as item notifications, go to the log file rather than the
   screen.
-- **Lua 5.1:** the 3DS build uses Lua 5.1, because that is the version devkitPro ships. The connector, `json.lua` and
-  `base64.lua` work with it, but other mGBA scripts written for newer Lua may not.
-- **Hash:** the `HASH` request returns the ROM's CRC32, not the SHA1 that BizHawk returns. None of the current
-  BizHawk Client games use it.
+- **Hash:** the `HASH` request returns the ROM's CRC32, not the SHA1 that BizHawk returns. The client asks for it
+  every cycle and only compares it with its own earlier answer, so any value that stays the same for a ROM works.
+  mGBA keeps the CRC32 ready, while a SHA1 would mean reading the whole ROM again each time.
 
-## Changes from upstream mGBA
+## Lua connector
 
-| File | Change |
-|---|---|
-| `CMakeLists.txt` | Includes the script engine in 3DS builds. The 3DS counts as a minimal-core platform, which otherwise drops it silently. |
-| `src/script/socket.c` | Skips `EAI_AGAIN` and `EAI_FAIL` when they are not defined, as in libctru. |
-| `src/script/console.c` | `console:createBuffer` returns nothing instead of crashing when the frontend has no text buffers. |
-| `src/platform/3ds/main.c` | Starts networking. Loads `/mgba/scripts/autoload.lua` when a game starts and unloads it when the game stops. Separates pausing from loading and unloading a game, so opening the menu does not restart the script. |
+`autoload.lua` speaks the same protocol from a Lua script. Use it with desktop mGBA 0.10 or newer, where the built-in
+server is not available:
 
-## Changes from Zunawe's connector
+1. Put `autoload.lua` in a folder together with `json.lua` and `base64.lua` from your Archipelago install's
+   `data/lua/` folder.
+2. In mGBA, load your ROM, open **Tools > Scripting...** and load `autoload.lua`.
+
+The 3DS build can also run it, from `sdmc:/mgba/scripts/autoload.lua`, but the built-in server is faster.
 
 `autoload.lua` is based on [Zunawe's mGBA connector](https://github.com/Zunawe/bhc-substitutes). The original is kept
-as `connector_bizhawkclient_mgba.orig.lua` for comparison.
+as `connector_bizhawkclient_mgba.orig.lua` for comparison. Changes:
 
 - **Address:** listens on all network interfaces instead of only `127.0.0.1`.
 - **Receiving:** keeps partial lines until the rest arrives, because Wi-Fi can split a request across packets.
+- **Disconnects:** notices when the client disconnects. In mGBA builds before this fork, a closed connection looks
+  like "no data yet", so the original script never accepted a new connection.
 - **Sending:** sends a response over several calls when needed, because the 3DS's socket buffer cannot always take a
   large response at once.
 - **`error()`:** no longer replaces Lua's built-in `error()`. That replacement made JSON errors silently disconnect the
@@ -150,3 +157,13 @@ as `connector_bizhawkclient_mgba.orig.lua` for comparison.
   - corrects an off-by-one in the port range;
   - builds the `HASH` value from individual bytes, because Lua 5.1 cannot format numbers above 2³¹;
   - checks the length of the data in `GUARD`.
+
+## Changes from upstream mGBA
+
+| File | Change |
+|---|---|
+| `src/feature/bhc-server.c`, `include/mgba/feature/bhc-server.h` | The BizHawk Client server. |
+| `CMakeLists.txt` | Builds the server when scripting and json-c are available. Includes the script engine in 3DS builds, which the 3DS's minimal-core setting otherwise drops silently. |
+| `src/platform/3ds/main.c` | Starts networking. Runs the server and `/mgba/scripts/autoload.lua` while a game is loaded. Separates pausing from loading and unloading a game, so opening the menu does not restart either. |
+| `src/script/socket.c` | Reports a closed connection as closed rather than "try again". Skips `EAI_AGAIN` and `EAI_FAIL` when they are not defined, as in libctru. |
+| `src/script/console.c` | `console:createBuffer` returns nothing instead of crashing when the frontend has no text buffers. |

@@ -259,11 +259,14 @@ end
 function received()
     if not client then return end
 
+    -- Readable with no data means the peer closed; older mGBA reports that as AGAIN
+    local got_data = false
     while true do
         local piece, err = client:receive(1024)
         if piece then
             recv_buffer = recv_buffer..piece
-        elseif err == socket.ERRORS.AGAIN then
+            got_data = true
+        elseif err == socket.ERRORS.AGAIN and got_data then
             break
         else
             drop_client("Client disconnected: "..tostring(err))
