@@ -15,7 +15,12 @@ the emulation thread, between frames. That keeps the client's work from slowing 
 - A PC on the same Wi-Fi network, with Archipelago installed
 - An Archipelago-patched ROM for your game
 
-## 1. Build
+## 1. Get the app
+
+Download `mgba-ap.3dsx` from the [latest release](https://github.com/gerbiljames/mgba/releases/latest), or build it
+yourself as below.
+
+### Building
 
 The build uses devkitPro's Docker image, so nothing else needs installing. Run this from the root of this repository:
 
@@ -39,7 +44,7 @@ make the icon file with `smdhtool` and package the app by hand.
 ## 2. Set up the SD card
 
 ```
-sdmc:/3ds/mgba-ap.3dsx            build-3ds/3ds/mgba-ap.3dsx
+sdmc:/3ds/mgba-ap.3dsx            the downloaded or built mgba-ap.3dsx
 sdmc:/<anywhere>/<game>.gba/.gbc  your patched ROM
 ```
 
@@ -129,4 +134,5 @@ seconds. The client sends requests far more often than that, so this only happen
 |---|---|
 | `src/feature/bhc-server.c`, `include/mgba/feature/bhc-server.h` | The BizHawk Client server. |
 | `CMakeLists.txt` | Builds the server whenever json-c is available, and turns scripting off for the 3DS. |
+| `.github/workflows/3ds.yml` | Builds `mgba-ap.3dsx` on every push to this branch, and publishes a release for each `ap-v*` tag. |
 | `src/platform/3ds/main.c` | Starts networking and runs the server while a game is loaded. Separates pausing from loading and unloading a game, so opening the menu does not restart the server. |
